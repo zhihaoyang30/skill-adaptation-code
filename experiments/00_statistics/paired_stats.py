@@ -10,8 +10,9 @@ Standard library only. Run from the repository root:
       --mode evolve --contrast meta:no_meta --set weak=a,b,c --out runs/stats/evolve
   python experiments/00_statistics/paired_stats.py rewrites --runs RUN --out runs/stats/rewrites
 
-Several --runs folders are treated as replicates of the same design. Differences
-are taken inside a replicate and then averaged.
+Several --runs folders are treated as replicates of the same design, and so are
+rows of one folder that carry different `repeat` numbers. Differences are taken
+inside a replicate and then averaged.
 """
 import argparse
 import csv
@@ -52,7 +53,7 @@ def load_cells(runs=(), tables=()):
             for row in json.loads(path.read_text(encoding="utf-8")):
                 if row.get("status") == "scored" and row.get("reward") is not None:
                     key = (row["mode"], row["benchmark"], row["task"], row["executor"], row["arm"], int(row["round"]))
-                    add(key, ("run", index), row["reward"], root)
+                    add(key, ("run", index, row.get("repeat", 0)), row["reward"], root)
     for index, table in enumerate(tables):
         with open(table, newline="", encoding="utf-8") as stream:
             reader = csv.DictReader(stream)
@@ -186,6 +187,27 @@ def contrast_tables(cells, mode, contrasts, rounds, sets, tasks, by_benchmark=Fa
     return summary, per_executor, left
 
 
+def replicate_tables(cells, mode, contrasts, rounds, sets, tasks, *options):
+    """The pooled table from one replicate at a time, and the spread of single cells across replicates."""
+    replicates = sorted({r for by in cells.values() for r in by}, key=lambda r: (r[0], r[1], str(r[2])))
+    each = []
+    for replicate in replicates:
+        kind, index, inner = replicate
+        label = f"run{index + 1}.repeat{inner}" if kind == "run" else f"table{index + 1}.{inner}"
+        single = {key: {replicate: by[replicate]} for key, by in cells.items() if replicate in by}
+        summary = contrast_tables(single, mode, contrasts, rounds, sets, tasks, *options)[0]
+        each += [{"replicate": label, **row} for row in summary if row["n_tasks"]]
+    groups = defaultdict(list)
+    for (m, benchmark, task, executor, arm, number), by in cells.items():
+        if m == mode and number in rounds and (benchmark, task) in tasks and len(by) > 1:
+            groups[(number, executor, arm)].append(list(by.values()))
+    spread = [{"mode": mode, "round": number, "executor": executor, "arm": arm, "n_tasks": len(values),
+               "mean": points(statistics.fmean(statistics.fmean(v) for v in values)),
+               "sd_within_task": points(statistics.fmean(statistics.stdev(v) for v in values))}
+              for (number, executor, arm), values in sorted(groups.items())]
+    return each, spread
+
+
 def reason_group(reason):
     head = re.sub(r"'[^']*'|\"[^\"]*\"", " ", str(reason).split(":")[0])
     words = re.sub(r"[^A-Za-z ]+", " ", head).split()
@@ -302,7 +324,7 @@ def parser():
         p.add_argument("--rewrites", nargs="+", default=[], type=Path, help="Flat rewrites.csv files")
         p.add_argument("--out", type=Path, help="New folder for the CSV tables")
     p = commands.choices["contrast"]
-    p.add_argument("--mode", choices=["adapt", "evolve"], help="Needed when the input holds both modes")
+    p.add_argument("--mode", choices=["adapt", "evolve", "fixed"], help="Needed when the input holds several modes")
     p.add_argument("--contrast", nargs="+", required=True, metavar="ARM:VERSUS", help="For example meta:no_meta")
     p.add_argument("--rounds", nargs="+", type=int, help="Default: every round present")
     p.add_argument("--set", action="append", default=[], metavar="NAME=EXECUTOR,EXECUTOR",
@@ -312,6 +334,8 @@ def parser():
     p.add_argument("--zero-fill", action="store_true", help="Score missing cells 0 (sensitivity check)")
     p.add_argument("--drop-visible-tokens", action="store_true",
                    help="Drop task-executor cells where an arm of the contrast accepted shown test tokens")
+    p.add_argument("--each-replicate", action="store_true",
+                   help="Also give the pooled table of every single replicate and the spread of cells across them")
     p.add_argument("--resamples", type=int, default=10000)
     p.add_argument("--seed", type=int, default=0)
     return ap
@@ -378,6 +402,11 @@ def main(argv=None):
         show(summary, ["round", "contrast", "set", "benchmark", "n_tasks", "n_left_out", "estimate", "ci_low",
                        "ci_high", "executors_positive", "executors_total", "sign_p"])
         outputs = {"contrasts.csv": summary, "executors.csv": per_executor, "left_out.csv": left}
+        if args.each_replicate:
+            each, spread = replicate_tables(cells, mode, contrasts, rounds, sets, tasks, args.by_benchmark,
+                                            args.zero_fill, dropped, args.resamples, args.seed)
+            show(each, ["replicate", "round", "contrast", "set", "benchmark", "n_tasks", "estimate", "ci_low", "ci_high"])
+            outputs.update({"replicates.csv": each, "spread.csv": spread})
     if args.out:
         args.out.mkdir(parents=True)
         for name, rows in outputs.items():

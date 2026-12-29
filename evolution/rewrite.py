@@ -10,7 +10,8 @@ from evolution.evidence import evidence
 from evolution.gate import gate, secrets_from_tests
 from models import chat
 
-ARMS = {"meta": "meta_skill.md", "no_meta": "no_meta_baseline.md", "one_sentence": "one_sentence_rewrite.md"}
+ARMS = {"meta": "meta_skill.md", "no_meta": "no_meta_baseline.md", "one_sentence": "one_sentence_rewrite.md",
+        "rules_only": "rules_only.md", "strong_generic": "strong_generic.md"}
 FILE = re.compile(r"<<<FILE path=([^\n>]+)>>>\r?\n(.*?)\r?\n?<<<END>>>", re.S)
 NO_CHANGE = re.compile(r"\A\s*<<<NO_CHANGE>>>.*?<<<END_NO_CHANGE>>>\s*\Z", re.S)
 

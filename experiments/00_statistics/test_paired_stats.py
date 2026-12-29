@@ -3,7 +3,9 @@
   python experiments/00_statistics/test_paired_stats.py
   python -m pytest -q experiments/00_statistics
 """
+import contextlib
 import csv
+import io
 import json
 import math
 import random
@@ -129,6 +131,43 @@ def test_replicates_are_paired_inside_a_run(tmp_path):
     write_task(second, "A", "sb", "t2", "adapt", {("original", 1): 0.0})      # no pair in this replicate
     _, executors, _ = tables([first, second], resamples=50)
     assert executors[0]["mean_diff"] == 50.0                       # t1: (1 + 0) / 2, t2: 0.5 from replicate 1 only
+
+
+def test_each_replicate_gets_its_own_table(tmp_path):
+    first, second = tmp_path / "rep1", tmp_path / "rep2"
+    write_task(first, "A", "sb", "t1", "adapt", {("meta", 1): 1.0, ("original", 1): 0.0})
+    write_task(second, "A", "sb", "t1", "adapt", {("meta", 1): 0.0, ("original", 1): 0.0})
+    write_task(first, "A", "sb", "t2", "adapt", {("meta", 1): 1.0, ("original", 1): 0.5})
+    write_task(second, "A", "sb", "t2", "adapt", {("original", 1): 0.0})
+    with contextlib.redirect_stdout(io.StringIO()):
+        outputs = ps.main(["contrast", "--runs", str(first), str(second), "--contrast", "meta:original",
+                           "--each-replicate", "--resamples", "50", "--out", str(tmp_path / "stats")])
+    each = {r["replicate"]: (r["n_tasks"], r["n_left_out"], r["estimate"]) for r in outputs["replicates.csv"]}
+    assert each == {"run1.repeat0": (2, 0, 75.0), "run2.repeat0": (1, 1, 0.0)}
+    assert outputs["contrasts.csv"][0]["estimate"] == 50.0          # t1: (1 + 0) / 2, t2: 0.5
+    spread = {r["arm"]: (r["n_tasks"], r["mean"], r["sd_within_task"]) for r in outputs["spread.csv"]}
+    assert spread == {"meta": (1, 50.0, 70.711),                    # t1 only: sd of (1, 0)
+                      "original": (2, 12.5, 17.678)}                # t1: sd 0; t2: sd of (0.5, 0) = 0.354
+    assert {p.name for p in (tmp_path / "stats").iterdir()} >= {"replicates.csv", "spread.csv", "contrasts.csv"}
+
+
+def test_repeats_inside_one_run_are_replicates(tmp_path):
+    folder = tmp_path / "sb" / "t1"
+    folder.mkdir(parents=True)
+    rewards = {"meta": [1.0, 0.0, 1.0], "original": [0.0, 0.0]}     # repeat 2 has no original: no pair
+    rows = [{"benchmark": "sb", "task": "t1", "executor": "A", "mode": "fixed", "arm": arm, "round": 5,
+             "repeat": repeat, "reward": value, "status": "scored"}
+            for arm, values in rewards.items() for repeat, value in enumerate(values)]
+    (folder / "history.json").write_text(json.dumps(rows))
+    _, executors, _ = tables(tmp_path, resamples=50)
+    assert executors[0]["mean_diff"] == 50.0                       # (1 - 0 + 0 - 0) / 2
+    (folder / "history.json").write_text(json.dumps(rows + rows[:1]))
+    try:
+        ps.load_cells([tmp_path])
+    except ValueError as exc:
+        assert "Duplicate cell" in str(exc)                         # the same repeat twice is still rejected
+    else:
+        raise AssertionError("a repeated row was accepted")
 
 
 def test_duplicate_cells_in_one_run_are_rejected(tmp_path):

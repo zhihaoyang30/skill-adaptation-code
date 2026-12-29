@@ -1,6 +1,6 @@
 # 03 · Repeated runs
 
-Status: protocol only. Not run yet.
+Status: protocol, plus the driver for part B, which is checked with a stub in place of the executor. Not run yet.
 
 ## Question
 
@@ -55,14 +55,45 @@ If study 02 has not been run, use the arms `one_sentence` and `meta` and run all
 
 Cost: `103 * 3 * 3 = 927` executions per executor, 1,854 for two. No rewriter call.
 
-The command line has no option to execute a given bundle. `harnesses.runner.run_trial(config, pair, executor, out_dir, skill_bundle)` does it, and `evolution/pipeline.py` shows the call. A driver for this part loops over tasks, the three skills and the repeats, writes each trial to its own new directory, and appends one row per trial with `benchmark`, `task`, `executor`, `arm`, `repeat`, `reward` and `skill_sha256`.
+`run.py` has no option to execute a given bundle. [`fixed_skills.py`](fixed_skills.py) does it through `harnesses.runner.run_trial`.
 
-Two rules for the driver:
+First verify the stored bundles. This needs no model access and no Docker, and it lists every task that cannot be run:
 
-- within a task, run the three skills back to back and reverse their order on every second repeat, as `evaluate --repeats` does for its two conditions;
-- check that `skill_sha256` of each trial equals the hash stored in the `rewrite.json` of the round-5 bundle, so that the skill executed is the skill that was evolved.
+```bash
+python experiments/03_repeated_runs/fixed_skills.py --suite selected \
+  --source runs/SELF_EVOLUTION_qwen35_9b --executor qwen35_9b --arms meta no_meta --round 5 --check-only
+```
 
-In runs made with this repository the round-5 bundle of an arm is at `<run>/<benchmark>/<task>/<arm>/r5/skills`.
+Then run, one invocation per task as in the other studies:
+
+```bash
+for EXECUTOR in qwen35_9b qwen35_27b; do
+  mkdir -p "runs/fixed_skills/$EXECUTOR"
+  python run.py list --suite selected | while IFS=/ read -r BENCH TASK; do
+    python experiments/03_repeated_runs/fixed_skills.py --suite selected --benchmark "$BENCH" --task "$TASK" \
+      --source "runs/SELF_EVOLUTION_$EXECUTOR" --executor "$EXECUTOR" \
+      --arms meta no_meta --round 5 --repeats 3 \
+      --out "runs/fixed_skills/$EXECUTOR/$BENCH--$TASK" < /dev/null \
+      || echo "$BENCH/$TASK" >> "runs/fixed_skills/$EXECUTOR.failed"
+  done
+done
+```
+
+`--source` is the folder of the stored self-evolution run of that executor. Replace the two folder names with the real ones.
+
+What the driver does:
+
+- It finds the run folder of each task under `--source` and takes the bundle at `<benchmark>/<task>/<arm>/r5/skills`.
+- Before any execution it checks three things for every task: the hash of each bundle equals the hash in the `rewrite.json` beside it and the hash of the round-5 trial in `history.json`; that trial was made by `--executor`; and the original skill on disk has the hash the stored run started from. If the stored run used another profile name for the same model, give it with `--source-executor`.
+- Within a task it runs the original skill and the two evolved bundles back to back, and reverses the order on every second repeat, as `evaluate --repeats` does for its two conditions.
+- After each trial it checks again that the bundle has not changed.
+- It writes `<out>/<benchmark>/<task>/history.json` with one row per trial: the fields of the other runs, mode `fixed`, round 5, and `repeat`. Trials are in `<arm>/k<repeat>/trial`. `source.json` lists the hashes that were executed.
+
+Like `run.py`, it refuses an existing output folder and stops at the first unscored trial.
+
+Two limits. The stored run must have the layout this repository writes, with `rewrite.json` files. Runs made with other code need to be brought into that layout first, or the chains of part C can be the source for Qwen3.6-flash. `run.py summarize` rejects the output, because every cell appears three times; use the statistics script.
+
+`python experiments/03_repeated_runs/test_fixed_skills.py` runs nine checks on a small stored run. One of them builds the stored run with `evolution/pipeline.py` and `evolution/rewrite.py` and is skipped if the requirements of the repository are not installed.
 
 ## Part C: self-evolution chain replicates
 
@@ -103,6 +134,15 @@ Part B. For each executor:
 - the contrast `meta` minus `no_meta` with repeats averaged inside each task, and its interval;
 - the same contrast computed from each single repeat, to show how far one execution can move it.
 
+```bash
+python experiments/00_statistics/paired_stats.py contrast --runs runs/fixed_skills --mode fixed \
+  --contrast meta:no_meta meta:original no_meta:original \
+  --set qwen35_9b=qwen35_9b --set qwen35_27b=qwen35_27b \
+  --each-replicate --out runs/fixed_skills_stats
+```
+
+`contrasts.csv` has the second item, `replicates.csv` the third and `spread.csv` the first. For part A, give the three replicate folders to `--runs` with the same option.
+
 Part C. For each chain, the gap `meta` minus `no_meta` at rounds 1 to 5. Report the per-round mean and range across chains and plot the chains as separate lines. State for each round how many chains have a positive gap.
 
 Parts A and B together separate the two sources. The spread of the one-shot gain across replicates in part A contains both rewriting and execution variance. The spread across repeats in part B contains execution variance only.
@@ -117,5 +157,5 @@ Parts A and B together separate the two sources. The spread of the one-shot gain
 
 - [ ] Prompt hashes equal those of the runs being replicated.
 - [ ] Model, harness and judge versions recorded for every replicate.
-- [ ] For part B, the round-5 bundles located and their hashes listed.
+- [ ] For part B, `fixed_skills.py --check-only` passes for both executors.
 - [ ] A separate output root for every replicate.

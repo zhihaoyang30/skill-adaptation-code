@@ -43,6 +43,8 @@ prompts/README.md
 prompts/meta_skill.md
 prompts/no_meta_baseline.md
 prompts/one_sentence_rewrite.md
+prompts/rules_only.md
+prompts/strong_generic.md
 prompts/output_contract.md
 prompts/failure_capsule.md
 interfaces/openhands.json

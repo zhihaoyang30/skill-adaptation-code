@@ -73,7 +73,7 @@ Verifier-visible tokens. The gate accepts a token from the hidden tests when the
 
 ## Script
 
-`paired_stats.py` computes everything above. It uses the standard library only. Run it from the repository root. Each `--runs` folder is one replicate and may hold several executors. Each invocation writes to a new folder.
+`paired_stats.py` computes everything above. It uses the standard library only. Run it from the repository root. Each `--runs` folder is one replicate and may hold several executors. Rows of one folder that carry different `repeat` numbers, as [`../03_repeated_runs/fixed_skills.py`](../03_repeated_runs/fixed_skills.py) writes them, are replicates too. Each invocation writes to a new folder.
 
 One-shot, one run folder per rewriter (tables 1 and 3):
 
@@ -112,6 +112,7 @@ Options for the other checks:
 | `--tasks INDEX.json` | restrict to the tasks of an index, such as the headroom subset of study 01 |
 | `--zero-fill` | score missing cells 0, as the sensitivity check for dropped cells; give `--tasks` so that tasks with no result at all are counted |
 | `--rounds 5` | only some rounds |
+| `--each-replicate` | also the pooled table of every single replicate, and the spread of single cells across replicates |
 | `--cells cells.csv`, `--rewrites rewrites.csv` | read the flat exports in place of run folders |
 | `--resamples`, `--seed` | default 10,000 and 0 |
 
@@ -124,11 +125,13 @@ Output of `contrast`:
 | `left_out.csv` | tasks left out of a pooled estimate and the executors without a pair; written only if there are any |
 | `settings.json` | arguments, rounds and pooling sets used, seed, number of resamples |
 
+With `--each-replicate`, `replicates.csv` has the rows of `contrasts.csv` computed from one replicate at a time, and `spread.csv` has, per executor, arm and round, the mean reward and the sample standard deviation of a cell across replicates, averaged over the tasks with at least two replicates.
+
 Output of `rewrites`: `rewrites.csv` with the counts per arm and round, and `rejections.csv` with the grouped reasons.
 
 Two limits. Skill length counts the characters of `SKILL.md` files only. In one-shot runs the original bundle is not stored in the run folder, so the length columns stay empty there; use the flat export if they are needed.
 
-`python experiments/00_statistics/test_paired_stats.py` runs ten checks on small synthetic runs. They cover the estimate, the stratified bootstrap, the counts, replicates, missing cells, the rewrite log, the flat exports, and agreement with `analysis.summarize` on per-benchmark gains.
+`python experiments/00_statistics/test_paired_stats.py` runs twelve checks on small synthetic runs. They cover the estimate, the stratified bootstrap, the counts, replicates and repeats, missing cells, the rewrite log, the flat exports, and agreement with `analysis.summarize` on per-benchmark gains.
 
 ## Before reporting
 

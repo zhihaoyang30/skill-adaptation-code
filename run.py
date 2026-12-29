@@ -33,7 +33,8 @@ def parser():
             p.add_argument("--conditions", nargs="+", choices=["no_skill", "with_skill"], default=["no_skill", "with_skill"])
             p.add_argument("--repeats", type=int, default=1)
         if name in ("adapt", "evolve", "rewrite"):
-            p.add_argument("--arms", nargs="+", choices=["meta", "no_meta", "one_sentence"],
+            p.add_argument("--arms", nargs="+",
+                           choices=["meta", "no_meta", "one_sentence", "rules_only", "strong_generic"],
                            default=["meta", "no_meta"] if name == "evolve" else ["meta", "one_sentence"])
         if name in ("adapt", "rewrite"):
             p.add_argument("--rewriter", default="rewriter")

@@ -1,6 +1,6 @@
 # 02 · Generic guidance baselines
 
-Status: protocol only. Not run yet.
+Status: both prompts are written and registered as arms, and checked without model calls. Not run yet.
 
 ## Question
 
@@ -24,7 +24,7 @@ This study adds two arms that separate these explanations.
 
 ### `rules_only`
 
-The meta-skill with the diagnosis section removed. Copy `prompts/meta_skill.md` to `prompts/rules_only.md`, delete everything from the heading `## First locate the break, then fix that` up to the line before `## Rules`, and change the frontmatter `name` and `description`. Nothing else changes.
+The meta-skill with the diagnosis section removed. `prompts/rules_only.md` is `prompts/meta_skill.md` without everything from the heading `## First locate the break, then fix that` up to the line before `## Rules`, and with its own frontmatter `name` and `description`. Nothing else differs.
 
 This arm is built mechanically, so its quality does not depend on who wrote it. It shows how much of the gain the general rules already give.
 
@@ -46,15 +46,40 @@ The replacement text must not come from anyone who knows the failure analysis. I
 
 A frontier model may well give advice that overlaps with the four prescriptions, such as stating the task scope or adding a verification step. That is the point of the comparison. If generic advice does as well as the diagnosis, the paper should say so.
 
-## Code changes
+### The text in this repository
 
-Each new arm needs three small edits:
+The advice was written on 2026-12-29 and is in [`generic_guidance.md`](generic_guidance.md): an introduction and ten items, 388 words. [`authoring_log.md`](authoring_log.md) has the model, the message sent and the unedited response. Three things differ from the steps above, and the log lists them: one line preceded the request, the session ran inside an agent tool with that tool's system prompt, and a closing note to the requester was dropped. Decide before the first run whether this is acceptable. If it is not, the log says how to replace the text.
 
-- add the prompt file under `prompts/`;
-- add the arm to `ARMS` in `evolution/rewrite.py`, for example `"strong_generic": "strong_generic.md"`;
-- add the arm name to the `choices` of `--arms` in `run.py`.
+Two properties of the text matter for the analysis:
 
-For a later release, also add the files to `FILES` in `tools/package.py`, to the table in `prompts/README.md`, and regenerate `MANIFEST.sha256.json`. Run `python -m pytest -q tests` after the edits.
+- Item 9 tells the editor to turn what the test output shows into explicit requirements. In self-evolution this can put more tokens from the verifier output into the skill. Report G4 a second time with `--drop-visible-tokens`.
+- Items 2 and 6 ask the editor to delete alternatives and background. The Rules section, which is the same in every arm, allows cuts only of what the agent cannot act on. The text was not edited to remove this conflict.
+
+## Files and code
+
+| File | Content |
+|---|---|
+| `prompts/rules_only.md` | the `rules_only` prompt, 226 words |
+| `prompts/strong_generic.md` | the `strong_generic` prompt, 626 words; the meta-skill has 598 |
+| [`generic_guidance.md`](generic_guidance.md) | the generic advice |
+| [`authoring_log.md`](authoring_log.md) | how the advice was written, and the prompt hashes |
+| [`build_prompts.py`](build_prompts.py) | builds both prompts from `prompts/meta_skill.md` and `generic_guidance.md`; with `--check` it compares the build with the files on disk |
+| [`test_prompts.py`](test_prompts.py) | six checks |
+
+```text
+8c5f78fdc03b56da14dbebb6453ed6e5dc36a5d9b9d40e7e5a4e72935f6fe271  prompts/rules_only.md
+cb87b848ffe510adfa15bbf9b01cb192bb99912443ae3ec54f32e753d1714375  prompts/strong_generic.md
+```
+
+Both arms are in `ARMS` in `evolution/rewrite.py`, in the `--arms` choices of `run.py`, and in the release list of `tools/package.py`. `MANIFEST.sha256.json` in the repository root still describes the published release and is written anew when the next release is built.
+
+The checks need the requirements of the repository:
+
+```bash
+python -m pytest -q experiments/02_generic_guidance_baselines tests
+```
+
+They confirm that `rules_only` equals the meta-skill minus the diagnosis section, that `strong_generic` differs from the meta-skill only in that section and in the frontmatter, that neither file names a failure class, that the hashes in the log are current, and that `rewrite` sends the prompt of the arm as the system message.
 
 ## Part A: one-shot adaptation
 
@@ -105,6 +130,19 @@ inside the same per-task loop as above.
 
 Statistics as defined in [`../00_statistics`](../00_statistics/README.md), pooled over the executors of each part.
 
+```bash
+python experiments/00_statistics/paired_stats.py contrast --runs runs/generic_adapt --mode adapt \
+  --contrast meta:strong_generic meta:rules_only strong_generic:no_meta \
+             meta:original strong_generic:original rules_only:original no_meta:original one_sentence:original \
+  --set weak=qwen36_flash,gemma4_e4b,qwen35_9b --by-benchmark --out runs/generic_adapt_stats
+
+python experiments/00_statistics/paired_stats.py contrast --runs runs/generic_evolve --mode evolve \
+  --contrast meta:strong_generic meta:no_meta strong_generic:no_meta \
+  --out runs/generic_evolve_stats
+
+python experiments/00_statistics/paired_stats.py rewrites --runs runs/generic_evolve --out runs/generic_evolve_rewrites
+```
+
 | ID | Part | Contrast | What it tests |
 |---|---|---|---|
 | G1 | A | `meta` minus `strong_generic` | diagnosis against generic advice of equal length |
@@ -127,7 +165,8 @@ The table is fixed before the run. A result that does not fit a row is reported 
 
 ## Before running
 
-- [ ] `rules_only.md` and `strong_generic.md` committed with their hashes, `authoring_log.md` committed.
-- [ ] Word count of `strong_generic.md` between 540 and 660.
-- [ ] Tests pass after the code edits.
+- [x] `rules_only.md` and `strong_generic.md` committed with their hashes, `authoring_log.md` committed.
+- [x] Word count of `strong_generic.md` between 540 and 660: 626.
+- [x] Tests pass after the code edits.
+- [ ] The authoring session accepted as it is, or the text replaced and the log updated.
 - [ ] Smoke test on all three benchmarks with all five rewritten arms.

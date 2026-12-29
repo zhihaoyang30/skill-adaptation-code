@@ -1,6 +1,6 @@
 # Follow-up experiments
 
-This folder holds the protocols for five follow-up studies of the meta-skill. Each subfolder has one README with the question, the design, the cost in model calls, the commands, and how the result will be read. The protocols were written before the runs. No result is included.
+This folder holds the protocols for five follow-up studies of the meta-skill. Each subfolder has one README with the question, the design, the cost in model calls, the commands, and how the result will be read. The protocols were written before the runs. The folder also holds the statistics script, the two baseline prompts of study 02 with their build script, and the driver for part B of study 03. No study has been run and no result is included.
 
 | Folder | Question | New executions |
 |---|---|---:|
@@ -19,6 +19,27 @@ An execution is one rollout of an executor on one task. Each README lists rewrit
 3. `01_heldout_tasks` can start as soon as its task index is committed. It does not depend on study 02 unless the `strong_generic` arm is added.
 4. `03_repeated_runs`, part A, adds two replicates to the run of study 02.
 5. `04_trace_revision_baseline` needs the most engineering and can run in parallel with the others.
+
+## What each study needs before it starts
+
+Every run needs the setup of the main README first: Docker, Python 3.12 or later, the requirements, a `configs/local.json` with the profiles below and their API keys in the environment, `python run.py fetch`, and `python run.py doctor`.
+
+| Study | Part | Code and prompts in place | Still needed before the run |
+|---|---|---|---|
+| 00 | statistics | yes | the per-task results of the published runs, as run folders or as the flat tables of that README. No model call. |
+| 01 | A, one-shot | yes | `heldout.json` generated with the script in that README and committed, after the provenance check |
+| 01 | B, self-evolution | yes | `headroom.json`, which needs the screening scores of the published runs |
+| 02 | A and B | yes | a decision on the authoring session of `strong_generic`, then the smoke test |
+| 03 | A, one-shot replicates | yes | nothing; with `strong_generic` it reuses the run of study 02 as replicate 1 |
+| 03 | B, fixed skills | yes | the stored round-5 bundles of both executors, in the layout this repository writes |
+| 03 | C, chain replicates | yes | nothing |
+| 04 | all | no | the method card filled from the SkillRevise paper, then the new arm |
+
+The checks for the files in this folder and the tests of the repository run without a model and without Docker:
+
+```bash
+python -m pytest -q experiments tests
+```
 
 ## Conventions used in all five
 
@@ -47,6 +68,13 @@ The prompts and the gate are fixed before a study starts. Record `shasum -a 256`
 
 ```text
 51bea190030b27734f25ed1854434b52fdcb05d59e82c866ef156bbb63e72d67  prompts/meta_skill.md
+```
+
+The two baseline prompts added for study 02 are
+
+```text
+8c5f78fdc03b56da14dbebb6453ed6e5dc36a5d9b9d40e7e5a4e72935f6fe271  prompts/rules_only.md
+cb87b848ffe510adfa15bbf9b01cb192bb99912443ae3ec54f32e753d1714375  prompts/strong_generic.md
 ```
 
 If the published runs used a meta-skill with a different hash, decide which text is the frozen one before starting, use it everywhere, and state the choice in the write-up. No prompt is edited after the first result of a study is seen.
