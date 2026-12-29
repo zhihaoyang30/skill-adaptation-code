@@ -70,7 +70,7 @@ A cell that is still unscored after two reruns is dropped for every arm of that 
 
 ### Statistics
 
-All studies report the quantities defined in [`00_statistics`](00_statistics/README.md): task-level paired differences, a bootstrap confidence interval over tasks, and win/tie/loss counts. `run.py summarize` gives per-benchmark means and paired gains only, so the pooled estimates and intervals come from the procedure in that README.
+All studies report the quantities defined in [`00_statistics`](00_statistics/README.md): task-level paired differences, a bootstrap confidence interval over tasks, and win/tie/loss counts. `run.py summarize` gives per-benchmark means and paired gains only, so the pooled estimates and intervals come from `00_statistics/paired_stats.py`.
 
 ### What to commit
 
